@@ -222,12 +222,14 @@ def test_update_llm_index_partial_update(
     assert any(temp_llm_index_dir.glob("*.json"))
 
 
-def test_get_or_create_storage_context_raises_exception(
+def test_get_or_create_storage_context_creates_empty_context(
     temp_llm_index_dir,
     mock_embed_model,
 ) -> None:
-    with pytest.raises(Exception):
-        indexing.get_or_create_storage_context(rebuild=False)
+    storage_context = indexing.get_or_create_storage_context(rebuild=False)
+
+    assert storage_context.vector_store is not None
+    assert not indexing.vector_store_file_exists()
 
 
 @override_settings(
