@@ -330,6 +330,7 @@ def test_remove_document_deletes_node_from_docstore(
     indexing.llm_index_remove_document(real_document)
     index = indexing.load_or_build_index()
     assert len(index.docstore.docs) == 0
+    assert index.vector_store.table.count_rows() == 0
 
 
 @pytest.mark.django_db
