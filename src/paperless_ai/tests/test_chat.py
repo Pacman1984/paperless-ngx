@@ -59,15 +59,12 @@ def assert_chat_output(
 
 
 def add_vector_query_results(mock_index, nodes: list[TextNode]) -> None:
-    mock_index.index_struct.nodes_dict = {
-        str(vector_id): node.node_id for vector_id, node in enumerate(nodes)
-    }
     mock_index.docstore.docs.get.side_effect = {
         node.node_id: node for node in nodes
     }.get
-    mock_index.vector_store._faiss_index.ntotal = len(nodes)
+    mock_index.vector_store.table.count_rows.return_value = len(nodes)
     mock_index.vector_store.query.return_value = MagicMock(
-        ids=list(mock_index.index_struct.nodes_dict),
+        ids=[node.node_id for node in nodes],
         similarities=[0.1] * len(nodes),
     )
     mock_index._embed_model.get_agg_embedding_from_queries.return_value = [0.1] * 1536
@@ -92,21 +89,21 @@ def test_document_filtered_retriever_expands_filters_and_caches() -> None:
     )
 
     mock_index = MagicMock()
-    mock_index.index_struct.nodes_dict = {
-        "0": foreign_node.node_id,
-        "1": missing_node.node_id,
-        "2": allowed_node1.node_id,
-        "3": allowed_node2.node_id,
-    }
     mock_index.docstore.docs.get.side_effect = {
         allowed_node1.node_id: allowed_node1,
         allowed_node2.node_id: allowed_node2,
         foreign_node.node_id: foreign_node,
     }.get
-    mock_index.vector_store._faiss_index.ntotal = 4
+    mock_index.vector_store.table.count_rows.return_value = 4
     mock_index.vector_store.query.side_effect = [
-        MagicMock(ids=["0", "2"], similarities=[0.9, 0.8]),
-        MagicMock(ids=["0", "1", "3"], similarities=[0.9, 0.7, 0.6]),
+        MagicMock(
+            ids=[foreign_node.node_id, allowed_node1.node_id],
+            similarities=[0.9, 0.8],
+        ),
+        MagicMock(
+            ids=[foreign_node.node_id, missing_node.node_id, allowed_node2.node_id],
+            similarities=[0.9, 0.7, 0.6],
+        ),
     ]
     mock_index._embed_model.get_agg_embedding_from_queries.return_value = [0.1] * 1536
 
@@ -128,9 +125,9 @@ def test_document_filtered_retriever_expands_filters_and_caches() -> None:
     assert mock_index._embed_model.get_agg_embedding_from_queries.call_count == 1
 
 
-def test_document_filtered_retriever_handles_empty_faiss_index() -> None:
+def test_document_filtered_retriever_handles_empty_vector_store() -> None:
     mock_index = MagicMock()
-    mock_index.vector_store._faiss_index.ntotal = 0
+    mock_index.vector_store.table.count_rows.return_value = 0
     mock_index._embed_model.get_agg_embedding_from_queries.return_value = [0.1] * 1536
 
     retriever = _get_document_filtered_retriever(

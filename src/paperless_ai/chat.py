@@ -80,7 +80,7 @@ def _get_document_filtered_retriever(index, doc_ids: set[str], similarity_top_k:
     from llama_index.core.schema import NodeWithScore
     from llama_index.core.vector_stores import VectorStoreQuery
 
-    class DocumentFilteredFaissRetriever(BaseRetriever):
+    class DocumentFilteredLanceDBRetriever(BaseRetriever):
         def __init__(self):
             super().__init__()
             self._cached_query_str = None
@@ -97,8 +97,7 @@ def _get_document_filtered_retriever(index, doc_ids: set[str], similarity_top_k:
                     )
                 )
 
-            faiss_index = index.vector_store._faiss_index
-            max_top_k = faiss_index.ntotal
+            max_top_k = index.vector_store.table.count_rows()
             if max_top_k == 0:
                 self._cached_query_str = query_bundle.query_str
                 self._cached_nodes = []
@@ -109,20 +108,24 @@ def _get_document_filtered_retriever(index, doc_ids: set[str], similarity_top_k:
             seen_node_ids: set[str] = set()
 
             while query_top_k <= max_top_k:
-                query_result = index.vector_store.query(
-                    VectorStoreQuery(
-                        query_embedding=query_bundle.embedding,
-                        similarity_top_k=query_top_k,
-                    ),
-                )
+                try:
+                    query_result = index.vector_store.query(
+                        VectorStoreQuery(
+                            query_embedding=query_bundle.embedding,
+                            similarity_top_k=query_top_k,
+                        ),
+                    )
+                except Warning:
+                    self._cached_query_str = query_bundle.query_str
+                    self._cached_nodes = []
+                    return []
 
-                for vector_id, score in zip(
+                for node_id, score in zip(
                     query_result.ids or [],
                     query_result.similarities or [],
                     strict=False,
                 ):
-                    node_id = index.index_struct.nodes_dict.get(vector_id)
-                    if node_id is None or node_id in seen_node_ids:
+                    if node_id in seen_node_ids:
                         continue
 
                     node = index.docstore.docs.get(node_id)
@@ -148,7 +151,7 @@ def _get_document_filtered_retriever(index, doc_ids: set[str], similarity_top_k:
             self._cached_nodes = allowed_nodes
             return allowed_nodes
 
-    return DocumentFilteredFaissRetriever()
+    return DocumentFilteredLanceDBRetriever()
 
 
 def stream_chat_with_documents(query_str: str, documents: list[Document]):
