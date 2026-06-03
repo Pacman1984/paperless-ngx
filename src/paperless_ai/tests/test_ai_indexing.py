@@ -19,6 +19,7 @@ from documents.tests.factories import DocumentFactory
 from documents.tests.factories import PaperlessTaskFactory
 from paperless.models import ApplicationConfiguration
 from paperless_ai import indexing
+from paperless_ai.chat import _get_document_filtered_retriever
 
 
 @pytest.fixture
@@ -610,6 +611,36 @@ def test_query_similar_documents_empty_allow_list_fails_closed(
     mock_vector_store_exists.assert_not_called()
     mock_load_or_build_index.assert_not_called()
     mock_retriever_cls.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_document_filtered_retriever_applies_lancedb_metadata_filter(
+    temp_llm_index_dir,
+    mock_embed_model: MagicMock,
+) -> None:
+    allowed_document = DocumentFactory(
+        title="Allowed",
+        content="Allowed document content.",
+    )
+    DocumentFactory(
+        title="Filtered",
+        content="Filtered document content.",
+    )
+    indexing.update_llm_index(rebuild=True)
+    index = indexing.load_or_build_index()
+
+    retriever = _get_document_filtered_retriever(
+        index,
+        {str(allowed_document.pk)},
+        similarity_top_k=5,
+    )
+
+    nodes = retriever.retrieve("document content")
+
+    assert nodes
+    assert {node.node.metadata["document_id"] for node in nodes} == {
+        str(allowed_document.pk),
+    }
 
 
 class TestUpdateLlmIndexEmptyDocumentSet:

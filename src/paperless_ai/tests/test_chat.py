@@ -70,7 +70,7 @@ def add_vector_query_results(mock_index, nodes: list[TextNode]) -> None:
     mock_index._embed_model.get_agg_embedding_from_queries.return_value = [0.1] * 1536
 
 
-def test_document_filtered_retriever_expands_filters_and_caches() -> None:
+def test_document_filtered_retriever_applies_metadata_filter_and_caches() -> None:
     allowed_node1 = TextNode(
         text="Allowed content 1.",
         metadata={"document_id": "1", "title": "Allowed 1"},
@@ -95,16 +95,15 @@ def test_document_filtered_retriever_expands_filters_and_caches() -> None:
         foreign_node.node_id: foreign_node,
     }.get
     mock_index.vector_store.table.count_rows.return_value = 4
-    mock_index.vector_store.query.side_effect = [
-        MagicMock(
-            ids=[foreign_node.node_id, allowed_node1.node_id],
-            similarities=[0.9, 0.8],
-        ),
-        MagicMock(
-            ids=[foreign_node.node_id, missing_node.node_id, allowed_node2.node_id],
-            similarities=[0.9, 0.7, 0.6],
-        ),
-    ]
+    mock_index.vector_store.query.return_value = MagicMock(
+        ids=[
+            foreign_node.node_id,
+            missing_node.node_id,
+            allowed_node1.node_id,
+            allowed_node2.node_id,
+        ],
+        similarities=[0.9, 0.7, 0.6, 0.5],
+    )
     mock_index._embed_model.get_agg_embedding_from_queries.return_value = [0.1] * 1536
 
     retriever = _get_document_filtered_retriever(
@@ -121,7 +120,13 @@ def test_document_filtered_retriever_expands_filters_and_caches() -> None:
         allowed_node2.node_id,
     ]
     assert cached_nodes == nodes
-    assert mock_index.vector_store.query.call_count == 2
+    assert mock_index.vector_store.query.call_count == 1
+    query = mock_index.vector_store.query.call_args.args[0]
+    assert query.similarity_top_k == 2
+    assert len(query.filters.filters) == 1
+    metadata_filter = query.filters.filters[0]
+    assert metadata_filter.key == "document_id"
+    assert metadata_filter.value == ["1", "2"]
     assert mock_index._embed_model.get_agg_embedding_from_queries.call_count == 1
 
 

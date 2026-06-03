@@ -78,6 +78,9 @@ def _format_chat_metadata_trailer(references: list[dict[str, int | str]]) -> str
 def _get_document_filtered_retriever(index, doc_ids: set[str], similarity_top_k: int):
     from llama_index.core.base.base_retriever import BaseRetriever
     from llama_index.core.schema import NodeWithScore
+    from llama_index.core.vector_stores import FilterOperator
+    from llama_index.core.vector_stores import MetadataFilter
+    from llama_index.core.vector_stores import MetadataFilters
     from llama_index.core.vector_stores import VectorStoreQuery
 
     class DocumentFilteredLanceDBRetriever(BaseRetriever):
@@ -103,49 +106,48 @@ def _get_document_filtered_retriever(index, doc_ids: set[str], similarity_top_k:
                 self._cached_nodes = []
                 return []
 
-            query_top_k = min(max(similarity_top_k, 1), max_top_k)
             allowed_nodes: list[NodeWithScore] = []
             seen_node_ids: set[str] = set()
+            filters = MetadataFilters(
+                filters=[
+                    MetadataFilter(
+                        key="document_id",
+                        operator=FilterOperator.IN,
+                        value=sorted(doc_ids),
+                    ),
+                ],
+            )
 
-            while query_top_k <= max_top_k:
-                try:
-                    query_result = index.vector_store.query(
-                        VectorStoreQuery(
-                            query_embedding=query_bundle.embedding,
-                            similarity_top_k=query_top_k,
-                        ),
-                    )
-                except Warning:
-                    self._cached_query_str = query_bundle.query_str
-                    self._cached_nodes = []
-                    return []
+            try:
+                query_result = index.vector_store.query(
+                    VectorStoreQuery(
+                        query_embedding=query_bundle.embedding,
+                        similarity_top_k=max(similarity_top_k, 1),
+                        filters=filters,
+                    ),
+                )
+            except Warning:
+                self._cached_query_str = query_bundle.query_str
+                self._cached_nodes = []
+                return []
 
-                for node_id, score in zip(
-                    query_result.ids or [],
-                    query_result.similarities or [],
-                    strict=False,
-                ):
-                    if node_id in seen_node_ids:
-                        continue
+            for node_id, score in zip(
+                query_result.ids or [],
+                query_result.similarities or [],
+                strict=False,
+            ):
+                if node_id in seen_node_ids:
+                    continue
 
-                    node = index.docstore.docs.get(node_id)
-                    if node is None or node.metadata.get("document_id") not in doc_ids:
-                        continue
+                node = index.docstore.docs.get(node_id)
+                if node is None or node.metadata.get("document_id") not in doc_ids:
+                    continue
 
-                    seen_node_ids.add(node_id)
-                    allowed_nodes.append(NodeWithScore(node=node, score=score))
+                seen_node_ids.add(node_id)
+                allowed_nodes.append(NodeWithScore(node=node, score=score))
 
-                    if len(allowed_nodes) >= similarity_top_k:
-                        self._cached_query_str = query_bundle.query_str
-                        self._cached_nodes = allowed_nodes
-                        return allowed_nodes
-
-                if query_top_k == max_top_k:
-                    self._cached_query_str = query_bundle.query_str
-                    self._cached_nodes = allowed_nodes
-                    return allowed_nodes
-
-                query_top_k = min(query_top_k * 2, max_top_k)
+                if len(allowed_nodes) >= similarity_top_k:
+                    break
 
             self._cached_query_str = query_bundle.query_str
             self._cached_nodes = allowed_nodes
