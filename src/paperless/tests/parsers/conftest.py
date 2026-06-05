@@ -162,7 +162,7 @@ def mineru_settings(settings: SettingsWrapper) -> SettingsWrapper:
     """
     settings.REMOTE_OCR_ENGINE = "mineru"
     settings.REMOTE_OCR_API_KEY = None
-    settings.REMOTE_OCR_ENDPOINT = "http://mineru.test:8000"
+    settings.REMOTE_OCR_ENDPOINT = "https://mineru.test:8000"
     return settings
 
 

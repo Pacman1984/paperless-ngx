@@ -670,7 +670,7 @@ class TestRemoteParserChecks:
     def test_mineru_with_endpoint_ok(self, settings: SettingsWrapper) -> None:
         settings.REMOTE_OCR_ENGINE = "mineru"
         settings.REMOTE_OCR_API_KEY = None
-        settings.REMOTE_OCR_ENDPOINT = "http://mineru.test:8000"
+        settings.REMOTE_OCR_ENDPOINT = "https://mineru.test:8000"
 
         msgs = check_remote_parser_configured(None)
 

@@ -381,7 +381,7 @@ class TestRemoteParserParseError:
 # MinerU engine
 # ---------------------------------------------------------------------------
 
-_MINERU_URL = "http://mineru.test:8000/file_parse"
+_MINERU_URL = "https://mineru.test:8000/file_parse"
 _MINERU_TEXT = "# Title\n\nExtracted markdown."
 
 
